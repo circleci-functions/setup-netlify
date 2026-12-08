@@ -9,7 +9,6 @@ import (
 
 	"github.com/circleci-functions/toolkit/sdk"
 
-	"github.com/circleci-functions/setup-netlify/handoff"
 	"github.com/circleci-functions/setup-netlify/netlify"
 )
 
@@ -44,7 +43,7 @@ func (c *rollbackCmd) Run(ctx context.Context, client *sdk.Client) error {
 	if err := s.publish(ctx, d, timeout); err != nil {
 		return err
 	}
-	return handoff.Publish(ctx, client, "rollback", d, "", true, os.Stderr)
+	return publish(ctx, client, "rollback", d, "", true)
 }
 
 // resolve finds the deploy to roll back to: the flag, else the deploy that was

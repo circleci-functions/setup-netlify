@@ -48,7 +48,7 @@ func (c *promoteCmd) Run(ctx context.Context, client *sdk.Client) error {
 			return err
 		}
 	}
-	return handoff.Publish(ctx, client, "promote", d, "", true, os.Stderr)
+	return publish(ctx, client, "promote", d, "", true)
 }
 
 // resolve finds the deploy to promote: the flag, then the deploy an earlier

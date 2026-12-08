@@ -68,6 +68,25 @@ in the same job:
 
 They also store a summary of the deploy as the artifact `setup-netlify/<command>.json`.
 
+## Outputs
+
+The same four commands also set outputs, for steps that do not run bash. Give the step an `id` and
+read an output with `${{ steps.<id>.outputs.<name> }}`:
+
+| Output | Type | Set by | Value |
+|---|---|---|---|
+| `url` | string | `deploy`, `wait-for-preview`, `promote`, `rollback` | `https://…` address of the deploy |
+| `id` | string | `deploy`, `wait-for-preview`, `promote`, `rollback` | Its ID |
+| `admin-url` | string | `deploy`, `wait-for-preview`, `promote`, `rollback` | Its page in the Netlify app, with the build log |
+
+```yaml
+      - netlify/deploy:
+          id: deploy
+      - setup-browserbase/smoke:
+          with:
+            base-url: ${{ steps.deploy.outputs.url }}
+```
+
 `setup` and `deploy` run the Netlify CLI, which needs Node.js 22.13 or later on PATH: use a
 `cimg/node` image, or run `setup-node` first. The other commands call the Netlify API and need no
 Node.js.

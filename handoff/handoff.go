@@ -37,10 +37,19 @@ type Summary struct {
 	Published bool   `json:"published"`
 }
 
+// Link is where a deploy can be reached: what the commands also hand to later
+// steps as outputs.
+type Link struct {
+	URL      string
+	ID       string
+	AdminURL string
+}
+
 // Publish exports d to later steps, at url, and stores its summary as an
-// artifact. Only a failure to export fails it: outside a job there is nothing
-// to export to, and a missing artifact is not worth failing a deploy over.
-func Publish(ctx context.Context, client *sdk.Client, command string, d netlify.Deploy, url string, published bool, log io.Writer) error {
+// artifact. It returns the deploy's Link. Only a failure to export fails it:
+// outside a job there is nothing to export to, and a missing artifact is not
+// worth failing a deploy over.
+func Publish(ctx context.Context, client *sdk.Client, command string, d netlify.Deploy, url string, published bool, log io.Writer) (Link, error) {
 	if url == "" {
 		url = d.URL()
 	}
@@ -56,7 +65,7 @@ func Publish(ctx context.Context, client *sdk.Client, command string, d netlify.
 	case errors.Is(err, bashenv.ErrNoBashEnv):
 		fmt.Fprintf(log, "setup-netlify: BASH_ENV is not set, so %s is not exported to later steps\n", EnvURL)
 	case err != nil:
-		return fmt.Errorf("export the deploy to later steps: %w", err)
+		return Link{}, fmt.Errorf("export the deploy to later steps: %w", err)
 	}
 
 	storeSummary(ctx, client, Summary{
@@ -67,7 +76,7 @@ func Publish(ctx context.Context, client *sdk.Client, command string, d netlify.
 		Context:   d.Context,
 		Published: published,
 	}, log)
-	return nil
+	return Link{URL: url, ID: d.ID, AdminURL: d.LogsURL()}, nil
 }
 
 func storeSummary(ctx context.Context, client *sdk.Client, s Summary, log io.Writer) {
