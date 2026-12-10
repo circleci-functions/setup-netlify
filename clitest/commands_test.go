@@ -211,3 +211,40 @@ func TestRollback_RefusalSetsOutputs(t *testing.T) {
 	assert.Check(t, err != nil, out)
 	assert.Check(t, cmp.Equal(e.sandbox.Cache.Outputs()["id"], "dep_draft"))
 }
+
+func TestPromote_FailedPublishSetsOutputs(t *testing.T) {
+	e := newEnv(t)
+	e.netlify.Add(&fakenetlify.Deploy{ID: "dep_cur", Context: "production"})
+	e.netlify.SetPublished("dep_cur")
+	e.netlify.Add(&fakenetlify.Deploy{ID: "dep_staged", Context: "production", Title: "[setup-netlify staged abc123]"})
+	e.netlify.FailPublish()
+
+	out, err := e.run(t, "promote", "--deployment=dep_staged")
+	assert.Check(t, err != nil, out)
+	assert.Check(t, cmp.Contains(out, "publish deploy dep_staged"))
+	assert.Check(t, cmp.Equal(e.netlify.Published(), "dep_cur"))
+	assert.Check(t, cmp.DeepEqual(e.sandbox.Cache.Outputs(), map[string]any{
+		"url":       "https://dep_staged--my-site.netlify.app",
+		"id":        "dep_staged",
+		"admin-url": "https://app.netlify.com/projects/my-site/deploys/dep_staged",
+	}))
+}
+
+func TestRollback_FailedPublishSetsOutputs(t *testing.T) {
+	e := newEnv(t)
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	e.netlify.Add(&fakenetlify.Deploy{ID: "dep_prev", Context: "production", PublishedAt: at})
+	e.netlify.Add(&fakenetlify.Deploy{ID: "dep_cur", Context: "production"})
+	e.netlify.SetPublished("dep_cur")
+	e.netlify.FailPublish()
+
+	out, err := e.run(t, "rollback")
+	assert.Check(t, err != nil, out)
+	assert.Check(t, cmp.Contains(out, "publish deploy dep_prev"))
+	assert.Check(t, cmp.Equal(e.netlify.Published(), "dep_cur"))
+	assert.Check(t, cmp.DeepEqual(e.sandbox.Cache.Outputs(), map[string]any{
+		"url":       "https://dep_prev--my-site.netlify.app",
+		"id":        "dep_prev",
+		"admin-url": "https://app.netlify.com/projects/my-site/deploys/dep_prev",
+	}))
+}
