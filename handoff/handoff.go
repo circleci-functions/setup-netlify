@@ -45,14 +45,22 @@ type Link struct {
 	AdminURL string
 }
 
+// LinkOf returns the Link of d, at url, or at the deploy's own address when url
+// is empty.
+func LinkOf(d netlify.Deploy, url string) Link {
+	if url == "" {
+		url = d.URL()
+	}
+	return Link{URL: url, ID: d.ID, AdminURL: d.LogsURL()}
+}
+
 // Publish exports d to later steps, at url, and stores its summary as an
 // artifact. It returns the deploy's Link. Only a failure to export fails it:
 // outside a job there is nothing to export to, and a missing artifact is not
 // worth failing a deploy over.
 func Publish(ctx context.Context, client *sdk.Client, command string, d netlify.Deploy, url string, published bool, log io.Writer) (Link, error) {
-	if url == "" {
-		url = d.URL()
-	}
+	link := LinkOf(d, url)
+	url = link.URL
 	fmt.Fprintf(log, "setup-netlify: %s\n", url)
 
 	err := bashenv.ExportEnvVars(map[string]string{
@@ -76,7 +84,7 @@ func Publish(ctx context.Context, client *sdk.Client, command string, d netlify.
 		Context:   d.Context,
 		Published: published,
 	}, log)
-	return Link{URL: url, ID: d.ID, AdminURL: d.LogsURL()}, nil
+	return link, nil
 }
 
 func storeSummary(ctx context.Context, client *sdk.Client, s Summary, log io.Writer) {

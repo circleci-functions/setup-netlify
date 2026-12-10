@@ -2,15 +2,20 @@ package main
 
 import (
 	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/assert/cmp"
 
 	"github.com/circleci-functions/toolkit/functionyaml"
+	"github.com/circleci-functions/toolkit/sdk"
 	"github.com/circleci-functions/toolkit/sdk/sdktest"
 
 	"github.com/circleci-functions/setup-netlify/handoff"
+	"github.com/circleci-functions/setup-netlify/netlify"
 )
 
 func TestSetOutputs(t *testing.T) {
@@ -72,4 +77,38 @@ func TestSetOutput_OutputsUnavailable(t *testing.T) {
 	err := setOutput(context.Background(), srv.Client(), outputs[0].Name, "value")
 	assert.NilError(t, err)
 	assert.Check(t, cmp.Len(srv.Outputs(), 0))
+}
+
+func TestPublishFailure_KeepsTheOriginalError(t *testing.T) {
+	srv := sdktest.NewServer(t)
+	d := netlify.Deploy{ID: "dep_1"}
+	failure := errors.New("deploy dep_1 failed")
+
+	err := publishFailure(context.Background(), srv.Client(), d, "https://dep_1--my-site.netlify.app", failure)
+	assert.Check(t, cmp.ErrorIs(err, failure))
+	assert.Check(t, cmp.Equal(srv.Outputs()["id"], "dep_1"))
+	assert.Check(t, cmp.Equal(srv.Outputs()["url"], "https://dep_1--my-site.netlify.app"))
+}
+
+func TestPublishFailure_NoDeploySetsNothing(t *testing.T) {
+	srv := sdktest.NewServer(t)
+	failure := errors.New("no deploy preview appeared")
+
+	err := publishFailure(context.Background(), srv.Client(), netlify.Deploy{}, "", failure)
+	assert.Check(t, cmp.ErrorIs(err, failure))
+	assert.Check(t, cmp.Len(srv.Outputs(), 0))
+}
+
+func TestPublishFailure_OutputErrorDoesNotReplaceIt(t *testing.T) {
+	broken := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "boom", http.StatusInternalServerError)
+	}))
+	t.Cleanup(broken.Close)
+	client := sdk.NewWithBaseURL(broken.URL)
+	d := netlify.Deploy{ID: "dep_1"}
+	failure := errors.New("deploy dep_1 failed")
+
+	assert.Assert(t, setOutputs(context.Background(), client, handoff.LinkOf(d, "")) != nil, "setting outputs should fail against a broken server")
+	err := publishFailure(context.Background(), client, d, "", failure)
+	assert.Check(t, cmp.Equal(err, failure))
 }

@@ -32,6 +32,13 @@ func (c *rollbackCmd) Run(ctx context.Context, client *sdk.Client) error {
 	if err != nil {
 		return err
 	}
+	if err := c.rollback(ctx, s, d, timeout); err != nil {
+		return publishFailure(ctx, client, d, "", err)
+	}
+	return publish(ctx, client, "rollback", d, "", true)
+}
+
+func (c *rollbackCmd) rollback(ctx context.Context, s session, d netlify.Deploy, timeout time.Duration) error {
 	if d.State != netlify.StateReady {
 		return fmt.Errorf("deploy %s is %s, not ready, so production cannot serve it", d.ID, d.State)
 	}
@@ -40,10 +47,7 @@ func (c *rollbackCmd) Run(ctx context.Context, client *sdk.Client) error {
 	}
 
 	fmt.Fprintf(os.Stderr, "setup-netlify: rolling production back to deploy %s\n", d.ID)
-	if err := s.publish(ctx, d, timeout); err != nil {
-		return err
-	}
-	return publish(ctx, client, "rollback", d, "", true)
+	return s.publish(ctx, d, timeout)
 }
 
 // resolve finds the deploy to roll back to: the flag, else the deploy that was

@@ -31,6 +31,19 @@ func publish(ctx context.Context, client *sdk.Client, command string, d netlify.
 	return setOutputs(ctx, client, link)
 }
 
+// publishFailure sets the outputs of a deploy that did not succeed, so a later
+// step that runs after a failure can still link its build log, and returns err.
+// A failure to set them is reported, but never replaces err.
+func publishFailure(ctx context.Context, client *sdk.Client, d netlify.Deploy, url string, err error) error {
+	if d.ID == "" {
+		return err
+	}
+	if oerr := setOutputs(ctx, client, handoff.LinkOf(d, url)); oerr != nil {
+		fmt.Fprintf(os.Stderr, "setup-netlify: %v\n", oerr)
+	}
+	return err
+}
+
 // setOutputs sets the outputs of a deploy that has a value. A run outside a job
 // is not an error.
 func setOutputs(ctx context.Context, client *sdk.Client, link handoff.Link) error {

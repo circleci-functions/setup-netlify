@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"time"
 
 	"github.com/circleci-functions/toolkit/sdk"
 
@@ -32,6 +33,13 @@ func (c *promoteCmd) Run(ctx context.Context, client *sdk.Client) error {
 	if err != nil {
 		return err
 	}
+	if err := c.promote(ctx, s, d, timeout); err != nil {
+		return publishFailure(ctx, client, d, "", err)
+	}
+	return publish(ctx, client, "promote", d, "", true)
+}
+
+func (c *promoteCmd) promote(ctx context.Context, s session, d netlify.Deploy, timeout time.Duration) error {
 	if d.State != netlify.StateReady {
 		return fmt.Errorf("deploy %s is %s, not ready, so it cannot be promoted", d.ID, d.State)
 	}
@@ -42,13 +50,10 @@ func (c *promoteCmd) Run(ctx context.Context, client *sdk.Client) error {
 
 	if s.site.PublishedID() == d.ID {
 		fmt.Fprintf(os.Stderr, "setup-netlify: production already serves deploy %s\n", d.ID)
-	} else {
-		fmt.Fprintf(os.Stderr, "setup-netlify: publishing deploy %s to production\n", d.ID)
-		if err := s.publish(ctx, d, timeout); err != nil {
-			return err
-		}
+		return nil
 	}
-	return publish(ctx, client, "promote", d, "", true)
+	fmt.Fprintf(os.Stderr, "setup-netlify: publishing deploy %s to production\n", d.ID)
+	return s.publish(ctx, d, timeout)
 }
 
 // resolve finds the deploy to promote: the flag, then the deploy an earlier

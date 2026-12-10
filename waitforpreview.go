@@ -33,7 +33,7 @@ func (c *waitForPreviewCmd) Run(ctx context.Context, client *sdk.Client) error {
 	}
 	d, err := s.waiter(timeout).ForCommit(ctx, s.site, sha)
 	if err != nil {
-		return err
+		return publishFailure(ctx, client, d, "", err)
 	}
 	return publish(ctx, client, "wait-for-preview", d, "", false)
 }
