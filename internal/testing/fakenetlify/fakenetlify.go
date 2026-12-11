@@ -48,16 +48,17 @@ type Server struct {
 	SiteID string
 	Name   string
 
-	mu        sync.Mutex
-	deploys   []*Deploy
-	published string
-	repoURL   string
-	created   []map[string]any
-	updates   []map[string]any
-	requests  []string
-	unhandled []string
-	seq       int
-	clock     time.Time
+	mu          sync.Mutex
+	deploys     []*Deploy
+	published   string
+	repoURL     string
+	created     []map[string]any
+	updates     []map[string]any
+	requests    []string
+	unhandled   []string
+	seq         int
+	clock       time.Time
+	failPublish bool
 }
 
 // New starts a server for siteID, registering cleanup with t.
@@ -103,6 +104,14 @@ func (s *Server) SetPublished(id string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.publishLocked(id)
+}
+
+// FailPublish makes every request to publish a deploy to production fail on
+// Netlify's side.
+func (s *Server) FailPublish() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.failPublish = true
 }
 
 // SetRepoURL connects the site to a Git repository.
@@ -231,6 +240,11 @@ func (s *Server) deploy(w http.ResponseWriter, r *http.Request) {
 func (s *Server) restore(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.failPublish {
+		w.WriteHeader(http.StatusInternalServerError)
+		writeJSON(w, map[string]any{"code": 500, "message": "Internal Server Error"})
+		return
+	}
 	d := s.findLocked(r.PathValue("id"))
 	if d == nil {
 		w.WriteHeader(http.StatusNotFound)

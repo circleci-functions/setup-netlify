@@ -11,7 +11,6 @@ import (
 
 	"github.com/circleci-functions/toolkit/sdk"
 
-	"github.com/circleci-functions/setup-netlify/handoff"
 	"github.com/circleci-functions/setup-netlify/netlify"
 	"github.com/circleci-functions/setup-netlify/netlifycli"
 )
@@ -68,9 +67,9 @@ func (c *deployCmd) Run(ctx context.Context, client *sdk.Client) error {
 	}
 	d, err := s.waiter(timeout).Ready(ctx, res.DeployID)
 	if err != nil {
-		return err
+		return publishFailure(ctx, client, d, res.DeployURL, err)
 	}
-	return handoff.Publish(ctx, client, "deploy", d, res.DeployURL, production && !c.Staged, os.Stderr)
+	return publish(ctx, client, "deploy", d, res.DeployURL, production && !c.Staged)
 }
 
 // buildContext is the deploy context whose environment variables the build reads.

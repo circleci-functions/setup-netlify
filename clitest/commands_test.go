@@ -171,3 +171,80 @@ func TestRollback_RefusesADeployThatNeverServedProduction(t *testing.T) {
 	assert.Check(t, err != nil, out)
 	assert.Check(t, cmp.Contains(out, "has never served production"))
 }
+
+func TestWaitForPreview_FailedBuildSetsOutputs(t *testing.T) {
+	e := newEnv(t)
+	e.netlify.Add(&fakenetlify.Deploy{ID: "dep_1", Context: "deploy-preview", CommitRef: "abc123", States: []string{"building", "error"}})
+
+	out, err := e.run(t, "wait-for-preview")
+	assert.Check(t, err != nil, out)
+	assert.Check(t, cmp.DeepEqual(e.sandbox.Cache.Outputs(), map[string]any{
+		"url":       "https://dep_1--my-site.netlify.app",
+		"id":        "dep_1",
+		"admin-url": "https://app.netlify.com/projects/my-site/deploys/dep_1",
+	}))
+}
+
+func TestWaitForPreview_NoDeploySetsNoOutputs(t *testing.T) {
+	e := newEnv(t)
+
+	out, err := e.run(t, "wait-for-preview", "--timeout=50ms")
+	assert.Check(t, err != nil, out)
+	assert.Check(t, cmp.Len(e.sandbox.Cache.Outputs(), 0))
+}
+
+func TestPromote_RefusalSetsOutputs(t *testing.T) {
+	e := newEnv(t)
+	e.netlify.Add(&fakenetlify.Deploy{ID: "dep_pr", Context: "deploy-preview", Title: "[setup-netlify preview abc123]"})
+
+	out, err := e.run(t, "promote", "--deployment=dep_pr")
+	assert.Check(t, err != nil, out)
+	assert.Check(t, cmp.Equal(e.sandbox.Cache.Outputs()["id"], "dep_pr"))
+	assert.Check(t, cmp.Equal(e.sandbox.Cache.Outputs()["admin-url"], "https://app.netlify.com/projects/my-site/deploys/dep_pr"))
+}
+
+func TestRollback_RefusalSetsOutputs(t *testing.T) {
+	e := newEnv(t)
+	e.netlify.Add(&fakenetlify.Deploy{ID: "dep_draft", Context: "deploy-preview"})
+
+	out, err := e.run(t, "rollback", "--deployment=dep_draft")
+	assert.Check(t, err != nil, out)
+	assert.Check(t, cmp.Equal(e.sandbox.Cache.Outputs()["id"], "dep_draft"))
+}
+
+func TestPromote_FailedPublishSetsOutputs(t *testing.T) {
+	e := newEnv(t)
+	e.netlify.Add(&fakenetlify.Deploy{ID: "dep_cur", Context: "production"})
+	e.netlify.SetPublished("dep_cur")
+	e.netlify.Add(&fakenetlify.Deploy{ID: "dep_staged", Context: "production", Title: "[setup-netlify staged abc123]"})
+	e.netlify.FailPublish()
+
+	out, err := e.run(t, "promote", "--deployment=dep_staged")
+	assert.Check(t, err != nil, out)
+	assert.Check(t, cmp.Contains(out, "publish deploy dep_staged"))
+	assert.Check(t, cmp.Equal(e.netlify.Published(), "dep_cur"))
+	assert.Check(t, cmp.DeepEqual(e.sandbox.Cache.Outputs(), map[string]any{
+		"url":       "https://dep_staged--my-site.netlify.app",
+		"id":        "dep_staged",
+		"admin-url": "https://app.netlify.com/projects/my-site/deploys/dep_staged",
+	}))
+}
+
+func TestRollback_FailedPublishSetsOutputs(t *testing.T) {
+	e := newEnv(t)
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	e.netlify.Add(&fakenetlify.Deploy{ID: "dep_prev", Context: "production", PublishedAt: at})
+	e.netlify.Add(&fakenetlify.Deploy{ID: "dep_cur", Context: "production"})
+	e.netlify.SetPublished("dep_cur")
+	e.netlify.FailPublish()
+
+	out, err := e.run(t, "rollback")
+	assert.Check(t, err != nil, out)
+	assert.Check(t, cmp.Contains(out, "publish deploy dep_prev"))
+	assert.Check(t, cmp.Equal(e.netlify.Published(), "dep_cur"))
+	assert.Check(t, cmp.DeepEqual(e.sandbox.Cache.Outputs(), map[string]any{
+		"url":       "https://dep_prev--my-site.netlify.app",
+		"id":        "dep_prev",
+		"admin-url": "https://app.netlify.com/projects/my-site/deploys/dep_prev",
+	}))
+}

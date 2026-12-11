@@ -79,6 +79,20 @@ func TestDeploy_PreviewBuildsInTheJob(t *testing.T) {
 	assert.Check(t, !strings.Contains(out, fakenetlify.Token), "the token was printed:\n%s", out)
 }
 
+func TestDeploy_FailedDeploySetsOutputs(t *testing.T) {
+	e := newEnv(t)
+	e.netlify.Add(&fakenetlify.Deploy{ID: "dep_1", Context: "deploy-preview", States: []string{"processing", "error"}})
+	installDir, _ := fakeCLI(t, e, "dep_1", "v22.20.0")
+
+	out, err := e.run(t, "deploy", "--install-dir="+installDir)
+	assert.Check(t, err != nil, out)
+	assert.Check(t, cmp.DeepEqual(e.sandbox.Cache.Outputs(), map[string]any{
+		"url":       "https://dep_1--my-site.netlify.app",
+		"id":        "dep_1",
+		"admin-url": "https://app.netlify.com/projects/my-site/deploys/dep_1",
+	}))
+}
+
 func TestDeploy_StagedProduction(t *testing.T) {
 	e := newEnv(t)
 	e.netlify.Add(&fakenetlify.Deploy{ID: "dep_1", Context: "deploy-preview"})

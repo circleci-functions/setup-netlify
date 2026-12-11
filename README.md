@@ -124,6 +124,28 @@ built with the preview's environment variables, and is refused.
 | `deployment` | | Deploy ID to roll back to. Empty uses the deploy production served before the current one |
 | `timeout` | `5m` | How long to wait for production to serve it |
 
+## Outputs
+
+The same four commands also set outputs, for steps that do not run bash. Give the step an `id` and
+read an output with `${{ steps.<id>.outputs.<name> }}`:
+
+| Output | Type | Set by | Value |
+|---|---|---|---|
+| `url` | string | `deploy`, `wait-for-preview`, `promote`, `rollback` | `https://…` address of the deploy |
+| `id` | string | `deploy`, `wait-for-preview`, `promote`, `rollback` | Its ID |
+| `admin-url` | string | `deploy`, `wait-for-preview`, `promote`, `rollback` | Its page in the Netlify app, with the build log |
+
+```yaml
+      - netlify/deploy:
+          id: deploy
+      - setup-browserbase/smoke:
+          with:
+            base-url: ${{ steps.deploy.outputs.url }}
+```
+
+The outputs are also set when the deploy fails or times out, so a step with `when: always` can
+read `admin-url` to link the build log. They are not set when no deploy was found.
+
 ## Platforms
 
 Linux, macOS and Windows, on amd64 and arm64. On Windows, `netlify` goes on PATH through

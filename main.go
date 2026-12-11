@@ -33,7 +33,7 @@ func run(ctx context.Context, client *sdk.Client) error {
 		kong.Description("Deploy to Netlify, and promote or roll back production."),
 		kong.UsageOnError(),
 		kong.Vars{"netlify_version": netlifycli.DefaultVersion},
-		functionyaml.Embed(),
+		functionyaml.Embed(outputs...),
 	)
 	kCtx.BindTo(ctx, (*context.Context)(nil))
 	kCtx.Bind(client)
